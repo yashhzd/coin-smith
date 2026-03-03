@@ -62,7 +62,4 @@ OUTPUT_FILE="out/$FIXTURE_NAME"
 #   node builder.js "$FIXTURE" "$OUTPUT_FILE"
 #   cargo run -- "$FIXTURE" "$OUTPUT_FILE"
 
-ERROR_OUTPUT=$(error_json "NOT_IMPLEMENTED" "PSBT builder is not yet implemented")
-echo "$ERROR_OUTPUT" > "$OUTPUT_FILE"
-echo "Error: PSBT builder is not yet implemented" >&2
-exit 1
+npx tsx src/cli.ts "$FIXTURE" "$OUTPUT_FILE"

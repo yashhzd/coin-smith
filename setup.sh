@@ -8,6 +8,6 @@ set -euo pipefail
 # This script is run once before grading to set up the environment.
 ###############################################################################
 
-
+npm install
 
 echo "Setup complete"

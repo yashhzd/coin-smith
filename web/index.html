@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coin Smith — Bitcoin PSBT Builder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;500;600;700&family=Orbitron:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            heading: ['Orbitron', 'sans-serif'],
+            body: ['Exo 2', 'sans-serif'],
+          },
+          colors: {
+            surface: { DEFAULT: '#0F172A', light: '#1E293B', lighter: '#334155' },
+            accent: { DEFAULT: '#22C55E', dim: '#16A34A', bright: '#4ADE80' },
+            bitcoin: '#F7931A',
+            danger: '#EF4444',
+            warn: '#F59E0B',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Exo 2', sans-serif; background: #0F172A; }
+    .font-heading { font-family: 'Orbitron', sans-serif; }
+    .glow { text-shadow: 0 0 10px rgba(34, 197, 94, 0.4); }
+    .glow-box { box-shadow: 0 0 20px rgba(34, 197, 94, 0.1); }
+    .flow-arrow { position: relative; }
+    .flow-arrow::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      right: -24px;
+      width: 0;
+      height: 0;
+      border-top: 8px solid transparent;
+      border-bottom: 8px solid transparent;
+      border-left: 12px solid #22C55E;
+      transform: translateY(-50%);
+    }
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 5px rgba(34, 197, 94, 0.2); }
+      50% { box-shadow: 0 0 20px rgba(34, 197, 94, 0.4); }
+    }
+    .pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
+    .tooltip-trigger:hover .tooltip-content { display: block; }
+    .tooltip-content { display: none; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1E293B; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    @media (prefers-reduced-motion: reduce) {
+      .pulse-glow { animation: none; }
+      * { transition-duration: 0.01ms !important; }
+    }
+    textarea { tab-size: 2; }
+    @keyframes arc-fill {
+      from { stroke-dashoffset: 251.2; }
+    }
+    .meter-arc { transition: stroke-dashoffset 1s ease-out, stroke 0.5s ease; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-100">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-50 bg-surface/90 backdrop-blur-md border-b border-slate-700/50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-bitcoin/10 flex items-center justify-center">
+          <svg class="w-6 h-6 text-bitcoin" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1.5 15.5h-1v1h-1v-1h-1v1h-1v-1H8v-1h1v-7H8v-1h1.5v-1h1v1h1v-1h1v1c1.38 0 2.5.62 2.5 2 0 .77-.38 1.4-1 1.73.88.37 1.5 1.13 1.5 2.27 0 1.38-1.12 2.5-2.5 2.5zm-.5-7h-2v2h2c.55 0 1-.45 1-1s-.45-1-1-1zm.5 3.5h-2.5v2H13.5c.55 0 1-.45 1-1s-.45-1-1-1z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-heading text-lg font-bold tracking-wider glow">COIN SMITH</h1>
+          <p class="text-xs text-slate-400 tracking-wide">Bitcoin PSBT Transaction Builder</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="btcPrice" class="hidden items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-bitcoin/10 text-bitcoin border border-bitcoin/30">
+          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1.5 15.5h-1v1h-1v-1h-1v1h-1v-1H8v-1h1v-7H8v-1h1.5v-1h1v1h1v-1h1v1c1.38 0 2.5.62 2.5 2 0 .77-.38 1.4-1 1.73.88.37 1.5 1.13 1.5 2.27 0 1.38-1.12 2.5-2.5 2.5zm-.5-7h-2v2h2c.55 0 1-.45 1-1s-.45-1-1-1zm.5 3.5h-2.5v2H13.5c.55 0 1-.45 1-1s-.45-1-1-1z"/></svg>
+          <span id="btcPriceText"></span>
+        </span>
+        <span id="statusBadge" class="hidden items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+
+    <!-- Input Section -->
+    <section id="inputSection" class="mb-8">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-heading text-sm font-semibold tracking-wider text-slate-300 uppercase">Fixture Input</h2>
+        <div class="flex gap-2">
+          <button id="loadSampleBtn" class="cursor-pointer px-3 py-1.5 text-xs font-medium text-accent border border-accent/30 rounded-lg hover:bg-accent/10 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-accent/50">
+            Load Sample
+          </button>
+          <label class="cursor-pointer px-3 py-1.5 text-xs font-medium text-slate-300 border border-slate-600 rounded-lg hover:bg-surface-lighter/50 transition-colors duration-200 focus-within:ring-2 focus-within:ring-accent/50">
+            Upload JSON
+            <input type="file" id="fileInput" accept=".json" class="sr-only">
+          </label>
+        </div>
+      </div>
+      <div class="relative">
+        <textarea
+          id="fixtureInput"
+          rows="12"
+          class="w-full bg-surface-light border border-slate-700 rounded-xl p-4 text-sm text-slate-200 font-mono placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:border-accent/50 transition-colors duration-200 resize-y"
+          placeholder='Paste your fixture JSON here, or click "Load Sample" to try a demo...'
+          spellcheck="false"
+        ></textarea>
+        <div class="absolute bottom-3 right-3 flex gap-2">
+          <button id="formatBtn" class="cursor-pointer px-2 py-1 text-xs text-slate-400 hover:text-slate-200 bg-surface-lighter/50 rounded transition-colors duration-200" title="Format JSON">
+            Format
+          </button>
+        </div>
+      </div>
+      <div class="mt-4 flex items-center gap-4">
+        <button
+          id="buildBtn"
+          class="cursor-pointer px-6 py-3 bg-accent hover:bg-accent-dim text-surface font-semibold rounded-xl text-sm tracking-wide transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-accent/50 focus:ring-offset-2 focus:ring-offset-surface disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          Build PSBT
+        </button>
+        <span id="errorMsg" class="hidden text-sm text-danger"></span>
+      </div>
+    </section>
+
+    <!-- Results Section -->
+    <section id="resultsSection" class="hidden space-y-6">
+
+      <!-- Transaction Flow Visualization -->
+      <div class="bg-surface-light border border-slate-700/50 rounded-xl p-6 glow-box">
+        <h3 class="font-heading text-sm font-semibold tracking-wider text-slate-300 uppercase mb-6">Transaction Flow</h3>
+        <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-6 items-center">
+          <!-- Inputs Side -->
+          <div class="space-y-2" id="flowInputs"></div>
+          <!-- Arrow -->
+          <div class="hidden md:flex flex-col items-center gap-2">
+            <svg class="w-8 h-8 text-accent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+            <div id="txSummaryMini" class="text-center">
+              <div class="text-xs text-slate-400">Fee</div>
+              <div class="text-sm font-bold text-bitcoin" id="flowFee">—</div>
+            </div>
+          </div>
+          <!-- Outputs Side -->
+          <div class="space-y-2" id="flowOutputs"></div>
+        </div>
+      </div>
+
+      <!-- Summary Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" id="summaryCards"></div>
+
+      <!-- Warnings -->
+      <div id="warningsPanel" class="hidden"></div>
+
+      <!-- Privacy Meter -->
+      <div id="privacyMeter" class="hidden"></div>
+
+      <!-- Inputs Table -->
+      <div class="bg-surface-light border border-slate-700/50 rounded-xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-700/50 flex items-center justify-between">
+          <h3 class="font-heading text-sm font-semibold tracking-wider text-slate-300 uppercase">Selected Inputs</h3>
+          <span id="inputCount" class="text-xs text-slate-400 bg-surface-lighter px-2 py-0.5 rounded-full"></span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-left text-xs text-slate-400 uppercase tracking-wider border-b border-slate-700/30">
+                <th class="px-6 py-3">#</th>
+                <th class="px-6 py-3">TXID</th>
+                <th class="px-6 py-3">Vout</th>
+                <th class="px-6 py-3">Type</th>
+                <th class="px-6 py-3 text-right">Value (sats)</th>
+                <th class="px-6 py-3 text-right">Value (BTC)</th>
+                <th class="px-6 py-3 text-right">Value (USD)</th>
+              </tr>
+            </thead>
+            <tbody id="inputsTable" class="divide-y divide-slate-700/30"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Outputs Table -->
+      <div class="bg-surface-light border border-slate-700/50 rounded-xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-700/50 flex items-center justify-between">
+          <h3 class="font-heading text-sm font-semibold tracking-wider text-slate-300 uppercase">Outputs</h3>
+          <span id="outputCount" class="text-xs text-slate-400 bg-surface-lighter px-2 py-0.5 rounded-full"></span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-left text-xs text-slate-400 uppercase tracking-wider border-b border-slate-700/30">
+                <th class="px-6 py-3">#</th>
+                <th class="px-6 py-3">Type</th>
+                <th class="px-6 py-3">Script</th>
+                <th class="px-6 py-3 text-right">Value (sats)</th>
+                <th class="px-6 py-3 text-right">Value (BTC)</th>
+                <th class="px-6 py-3 text-right">Value (USD)</th>
+                <th class="px-6 py-3">Role</th>
+              </tr>
+            </thead>
+            <tbody id="outputsTable" class="divide-y divide-slate-700/30"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PSBT Output -->
+      <div class="bg-surface-light border border-slate-700/50 rounded-xl p-6">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-heading text-sm font-semibold tracking-wider text-slate-300 uppercase">PSBT (Base64)</h3>
+          <button id="copyPsbtBtn" class="cursor-pointer flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 border border-slate-600 rounded-lg hover:bg-surface-lighter/50 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-accent/50">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            Copy
+          </button>
+        </div>
+        <div id="psbtOutput" class="bg-surface border border-slate-700/30 rounded-lg p-4 text-xs font-mono text-slate-300 break-all max-h-32 overflow-y-auto select-all"></div>
+      </div>
+
+      <!-- Raw JSON -->
+      <details class="bg-surface-light border border-slate-700/50 rounded-xl overflow-hidden">
+        <summary class="px-6 py-4 text-sm font-medium text-slate-300 cursor-pointer hover:bg-surface-lighter/30 transition-colors duration-200">
+          Raw JSON Report
+        </summary>
+        <div class="px-6 pb-4">
+          <pre id="rawJson" class="bg-surface border border-slate-700/30 rounded-lg p-4 text-xs font-mono text-slate-300 overflow-x-auto max-h-96"></pre>
+        </div>
+      </details>
+
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-700/50 mt-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-xs text-slate-500">
+      Coin Smith &mdash; Summer of Bitcoin 2026 &middot; Week 2 Challenge
+    </div>
+  </footer>
+
+  <script>
+    let btcPriceUsd = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd')
+        .then(r => r.json())
+        .then(data => {
+          btcPriceUsd = data.bitcoin.usd;
+          const el = document.getElementById('btcPrice');
+          document.getElementById('btcPriceText').textContent = 'BTC $' + btcPriceUsd.toLocaleString();
+          el.classList.remove('hidden');
+          el.classList.add('flex');
+        })
+        .catch(() => { /* graceful fallback: hide USD displays */ });
+    });
+
+    function satsToUsd(sats) {
+      if (!btcPriceUsd) return '';
+      return '~$' + ((sats / 100_000_000) * btcPriceUsd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function analyzePrivacy(report, fixture) {
+      const details = [];
+
+      // Input Reuse Score
+      let inputReuseScore = 100;
+      if (report.selected_inputs.length === 1) {
+        inputReuseScore = 100;
+        details.push({ text: 'Single input (no reuse possible)', good: true });
+      } else {
+        const txids = report.selected_inputs.map(i => i.txid);
+        const uniqueTxids = new Set(txids).size;
+        inputReuseScore = Math.round((uniqueTxids / report.selected_inputs.length) * 100);
+        if (uniqueTxids === report.selected_inputs.length) {
+          details.push({ text: 'All inputs from unique transactions', good: true });
+        } else {
+          details.push({ text: 'Input reuse detected (' + (report.selected_inputs.length - uniqueTxids) + ' shared txids)', good: false });
+        }
+      }
+
+      // Output Linkage Score
+      let outputLinkageScore = 100;
+      const changeOutputs = report.outputs.filter(o => o.is_change);
+      const paymentOutputs = report.outputs.filter(o => !o.is_change);
+
+      if (changeOutputs.length === 0) {
+        outputLinkageScore = 70;
+        details.push({ text: 'Send-all: no change output (full amount revealed)', good: null });
+      } else {
+        // Check script type mismatch
+        if (changeOutputs.length > 0 && paymentOutputs.length > 0) {
+          const paymentTypes = new Set(paymentOutputs.map(o => o.script_type));
+          const changeMismatch = changeOutputs.some(c => !paymentTypes.has(c.script_type));
+          if (changeMismatch) {
+            outputLinkageScore -= 30;
+            details.push({ text: 'Change identifiable by script type mismatch', good: false });
+          } else {
+            details.push({ text: 'Change script type matches payments', good: true });
+          }
+        }
+
+        // Check round payment amounts
+        const hasRound = paymentOutputs.some(o => o.value_sats % 10000 === 0);
+        if (hasRound) {
+          outputLinkageScore -= 15;
+          details.push({ text: 'Round payment amount makes change distinguishable', good: false });
+        }
+
+        // Single input, deduct mixing benefit
+        if (report.selected_inputs.length === 1) {
+          outputLinkageScore -= 10;
+        }
+      }
+
+      outputLinkageScore = Math.max(0, outputLinkageScore);
+      const score = Math.round(inputReuseScore * 0.4 + outputLinkageScore * 0.6);
+      const label = score >= 80 ? 'Good' : score >= 50 ? 'Moderate' : 'Poor';
+      const color = score >= 80 ? '#22C55E' : score >= 50 ? '#F59E0B' : '#EF4444';
+      const colorClass = score >= 80 ? 'text-accent' : score >= 50 ? 'text-warn' : 'text-danger';
+
+      return { score, label, color, colorClass, details };
+    }
+
+    const SAMPLE_FIXTURE = {
+      network: "mainnet",
+      utxos: [
+        {
+          txid: "1111111111111111111111111111111111111111111111111111111111111111",
+          vout: 0,
+          value_sats: 100000,
+          script_pubkey_hex: "00141111111111111111111111111111111111111111",
+          script_type: "p2wpkh",
+          address: "bc1qzyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3h8ffkz"
+        }
+      ],
+      payments: [
+        {
+          address: "bc1qyysjzgfpyysjzgfpyysjzgfpyysjzgfpf7224r",
+          script_pubkey_hex: "00142121212121212121212121212121212121212121",
+          script_type: "p2wpkh",
+          value_sats: 70000
+        }
+      ],
+      change: {
+        address: "bc1qxycnzvf3xycnzvf3xycnzvf3xycnzvf36suk2s",
+        script_pubkey_hex: "00143131313131313131313131313131313131313131",
+        script_type: "p2wpkh"
+      },
+      fee_rate_sat_vb: 5,
+      policy: { max_inputs: 5 }
+    };
+
+    const SCRIPT_TYPE_COLORS = {
+      'p2wpkh': { bg: 'bg-blue-500/10', text: 'text-blue-400', border: 'border-blue-500/30' },
+      'p2tr': { bg: 'bg-purple-500/10', text: 'text-purple-400', border: 'border-purple-500/30' },
+      'p2pkh': { bg: 'bg-amber-500/10', text: 'text-amber-400', border: 'border-amber-500/30' },
+      'p2sh-p2wpkh': { bg: 'bg-teal-500/10', text: 'text-teal-400', border: 'border-teal-500/30' },
+      'p2wsh': { bg: 'bg-pink-500/10', text: 'text-pink-400', border: 'border-pink-500/30' },
+    };
+
+    function satsToBtc(sats) {
+      return (sats / 100_000_000).toFixed(8);
+    }
+
+    function truncateTxid(txid) {
+      return txid.slice(0, 8) + '...' + txid.slice(-8);
+    }
+
+    function formatNumber(n) {
+      return n.toLocaleString();
+    }
+
+    function scriptBadge(type) {
+      const c = SCRIPT_TYPE_COLORS[type] || SCRIPT_TYPE_COLORS['p2wpkh'];
+      return `<span class="inline-flex px-2 py-0.5 rounded text-xs font-medium ${c.bg} ${c.text} border ${c.border}">${type}</span>`;
+    }
+
+    function showStatus(text, type) {
+      const badge = document.getElementById('statusBadge');
+      badge.className = 'flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium';
+      if (type === 'success') {
+        badge.classList.add('bg-accent/10', 'text-accent', 'border', 'border-accent/30');
+      } else if (type === 'error') {
+        badge.classList.add('bg-danger/10', 'text-danger', 'border', 'border-danger/30');
+      } else {
+        badge.classList.add('bg-slate-700/50', 'text-slate-300');
+      }
+      badge.textContent = text;
+    }
+
+    // Load sample
+    document.getElementById('loadSampleBtn').addEventListener('click', () => {
+      document.getElementById('fixtureInput').value = JSON.stringify(SAMPLE_FIXTURE, null, 2);
+    });
+
+    // File upload
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        document.getElementById('fixtureInput').value = ev.target.result;
+      };
+      reader.readAsText(file);
+    });
+
+    // Format JSON
+    document.getElementById('formatBtn').addEventListener('click', () => {
+      const input = document.getElementById('fixtureInput');
+      try {
+        input.value = JSON.stringify(JSON.parse(input.value), null, 2);
+      } catch {}
+    });
+
+    // Copy PSBT
+    document.getElementById('copyPsbtBtn').addEventListener('click', async () => {
+      const psbt = document.getElementById('psbtOutput').textContent;
+      await navigator.clipboard.writeText(psbt);
+      const btn = document.getElementById('copyPsbtBtn');
+      const orig = btn.innerHTML;
+      btn.innerHTML = '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg> Copied!';
+      btn.classList.add('text-accent', 'border-accent/30');
+      setTimeout(() => { btn.innerHTML = orig; btn.classList.remove('text-accent', 'border-accent/30'); }, 2000);
+    });
+
+    // Build
+    document.getElementById('buildBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('buildBtn');
+      const errEl = document.getElementById('errorMsg');
+      errEl.classList.add('hidden');
+
+      const raw = document.getElementById('fixtureInput').value.trim();
+      if (!raw) {
+        errEl.textContent = 'Please enter a fixture JSON';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      let fixture;
+      try {
+        fixture = JSON.parse(raw);
+      } catch (e) {
+        errEl.textContent = 'Invalid JSON: ' + e.message;
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Building...';
+
+      try {
+        const resp = await fetch('/api/build', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(fixture),
+        });
+        const data = await resp.json();
+
+        if (!data.ok) {
+          errEl.textContent = data.error?.message || 'Build failed';
+          errEl.classList.remove('hidden');
+          showStatus('Error', 'error');
+          return;
+        }
+
+        renderResults(data, fixture);
+        showStatus('Built successfully', 'success');
+        document.getElementById('resultsSection').classList.remove('hidden');
+        document.getElementById('resultsSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (e) {
+        errEl.textContent = 'Request failed: ' + e.message;
+        errEl.classList.remove('hidden');
+        showStatus('Error', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Build PSBT';
+      }
+    });
+
+    function renderResults(report, fixture) {
+      // --- Summary Cards ---
+      const totalIn = report.selected_inputs.reduce((s, i) => {
+        const utxo = fixture.utxos.find(u => u.txid === i.txid && u.vout === i.vout);
+        return s + (utxo ? utxo.value_sats : i.value_sats);
+      }, 0);
+      const totalOut = report.outputs.reduce((s, o) => s + o.value_sats, 0);
+
+      const usdIn = satsToUsd(totalIn);
+      const usdOut = satsToUsd(totalOut);
+      const usdFee = satsToUsd(report.fee_sats);
+      const cards = [
+        { label: 'Total In', value: formatNumber(totalIn) + ' sats', sub: satsToBtc(totalIn) + ' BTC' + (usdIn ? ' · ' + usdIn : ''), color: 'text-blue-400' },
+        { label: 'Total Out', value: formatNumber(totalOut) + ' sats', sub: satsToBtc(totalOut) + ' BTC' + (usdOut ? ' · ' + usdOut : ''), color: 'text-emerald-400' },
+        { label: 'Fee', value: formatNumber(report.fee_sats) + ' sats', sub: report.fee_rate_sat_vb.toFixed(2) + ' sat/vB' + (usdFee ? ' · ' + usdFee : ''), color: 'text-bitcoin' },
+        { label: 'Size', value: report.vbytes + ' vB', sub: report.selected_inputs.length + ' in / ' + report.outputs.length + ' out', color: 'text-slate-300' },
+        { label: 'RBF', value: report.rbf_signaling ? 'Enabled' : 'Disabled', sub: report.rbf_signaling ? 'Replaceable' : 'Final', color: report.rbf_signaling ? 'text-accent' : 'text-slate-400' },
+        { label: 'Locktime', value: report.locktime === 0 ? 'None' : formatNumber(report.locktime), sub: report.locktime_type, color: 'text-slate-300' },
+      ];
+
+      document.getElementById('summaryCards').innerHTML = cards.map(c => `
+        <div class="bg-surface-light border border-slate-700/50 rounded-xl p-4 hover:border-slate-600/50 transition-colors duration-200">
+          <div class="text-xs text-slate-400 mb-1">${c.label}</div>
+          <div class="text-lg font-bold ${c.color} font-heading tracking-wide">${c.value}</div>
+          <div class="text-xs text-slate-500 mt-0.5">${c.sub}</div>
+        </div>
+      `).join('');
+
+      // --- Warnings ---
+      const warningsPanel = document.getElementById('warningsPanel');
+      if (report.warnings && report.warnings.length > 0) {
+        warningsPanel.classList.remove('hidden');
+        warningsPanel.innerHTML = `
+          <div class="flex flex-wrap gap-2">
+            ${report.warnings.map(w => {
+              const isHigh = w.code === 'HIGH_FEE';
+              const isSend = w.code === 'SEND_ALL';
+              const isRbf = w.code === 'RBF_SIGNALING';
+              const bgColor = isHigh ? 'bg-danger/10 border-danger/30 text-danger' :
+                              isSend ? 'bg-warn/10 border-warn/30 text-warn' :
+                              isRbf ? 'bg-accent/10 border-accent/30 text-accent' :
+                              'bg-slate-700/50 border-slate-600 text-slate-300';
+              return `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border ${bgColor}">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"/></svg>
+                ${w.code}
+              </span>`;
+            }).join('')}
+          </div>
+        `;
+      } else {
+        warningsPanel.classList.add('hidden');
+      }
+
+      // --- Privacy Meter ---
+      const privacy = analyzePrivacy(report, fixture);
+      const meterEl = document.getElementById('privacyMeter');
+      const arcRadius = 40;
+      const arcCircumference = Math.PI * arcRadius; // half-circle
+      const arcOffset = arcCircumference - (privacy.score / 100) * arcCircumference;
+      meterEl.classList.remove('hidden');
+      meterEl.innerHTML = `
+        <div class="bg-surface-light border border-slate-700/50 rounded-xl p-6 glow-box">
+          <h3 class="font-heading text-sm font-semibold tracking-wider text-slate-300 uppercase mb-4">Privacy Meter</h3>
+          <div class="flex flex-col sm:flex-row items-center gap-6">
+            <div class="flex-shrink-0 relative" style="width:120px;height:72px;">
+              <svg viewBox="0 0 100 60" width="120" height="72">
+                <path d="M 10 55 A 40 40 0 0 1 90 55" fill="none" stroke="#334155" stroke-width="8" stroke-linecap="round"/>
+                <path d="M 10 55 A 40 40 0 0 1 90 55" fill="none" stroke="${privacy.color}" stroke-width="8" stroke-linecap="round"
+                  class="meter-arc" style="stroke-dasharray:${arcCircumference};stroke-dashoffset:${arcOffset}"/>
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-end pb-0">
+                <span class="text-2xl font-heading font-bold ${privacy.colorClass}">${privacy.score}</span>
+              </div>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-semibold ${privacy.colorClass} mb-2">${privacy.label} Privacy</div>
+              <ul class="space-y-1">
+                ${privacy.details.map(d => {
+                  const icon = d.good === true ? '<svg class="w-3.5 h-3.5 text-accent flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>'
+                    : d.good === false ? '<svg class="w-3.5 h-3.5 text-danger flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>'
+                    : '<svg class="w-3.5 h-3.5 text-warn flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01"/></svg>';
+                  return '<li class="flex items-center gap-2 text-xs text-slate-400">' + icon + '<span>' + d.text + '</span></li>';
+                }).join('')}
+              </ul>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // --- Transaction Flow ---
+      const flowInputs = document.getElementById('flowInputs');
+      const inputItems = report.selected_inputs.slice(0, 5).map(inp => {
+        const utxo = fixture.utxos.find(u => u.txid === inp.txid && u.vout === inp.vout);
+        const val = utxo ? utxo.value_sats : inp.value_sats;
+        const c = SCRIPT_TYPE_COLORS[inp.script_type] || SCRIPT_TYPE_COLORS['p2wpkh'];
+        const usd = satsToUsd(val);
+        return `<div class="flex items-center gap-3 ${c.bg} border ${c.border} rounded-lg px-3 py-2">
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-mono text-slate-400 truncate">${truncateTxid(inp.txid)}:${inp.vout}</div>
+            <div class="text-sm font-semibold ${c.text}">${formatNumber(val)} sats</div>
+            ${usd ? '<div class="text-xs text-slate-500">' + usd + '</div>' : ''}
+          </div>
+          ${scriptBadge(inp.script_type)}
+        </div>`;
+      });
+      if (report.selected_inputs.length > 5) {
+        inputItems.push(`<div class="text-xs text-slate-500 text-center py-1">+${report.selected_inputs.length - 5} more inputs</div>`);
+      }
+      flowInputs.innerHTML = inputItems.join('');
+      const feeUsd = satsToUsd(report.fee_sats);
+      document.getElementById('flowFee').innerHTML = formatNumber(report.fee_sats) + ' sats' + (feeUsd ? '<div class="text-xs text-slate-500">' + feeUsd + '</div>' : '');
+
+      const flowOutputs = document.getElementById('flowOutputs');
+      flowOutputs.innerHTML = report.outputs.slice(0, 5).map(out => {
+        const c = SCRIPT_TYPE_COLORS[out.script_type] || SCRIPT_TYPE_COLORS['p2wpkh'];
+        const outUsd = satsToUsd(out.value_sats);
+        return `<div class="flex items-center gap-3 ${c.bg} border ${c.border} rounded-lg px-3 py-2">
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-mono text-slate-400 truncate">${out.script_pubkey_hex.slice(0, 16)}...</div>
+            <div class="text-sm font-semibold ${c.text}">${formatNumber(out.value_sats)} sats</div>
+            ${outUsd ? '<div class="text-xs text-slate-500">' + outUsd + '</div>' : ''}
+          </div>
+          <div class="flex items-center gap-1.5">
+            ${scriptBadge(out.script_type)}
+            ${out.is_change ? '<span class="px-2 py-0.5 rounded text-xs font-medium bg-bitcoin/10 text-bitcoin border border-bitcoin/30">CHANGE</span>' : ''}
+          </div>
+        </div>`;
+      }).join('') + (report.outputs.length > 5 ? `<div class="text-xs text-slate-500 text-center py-1">+${report.outputs.length - 5} more outputs</div>` : '');
+
+      // --- Inputs Table ---
+      document.getElementById('inputCount').textContent = report.selected_inputs.length + ' input(s)';
+      document.getElementById('inputsTable').innerHTML = report.selected_inputs.map((inp, idx) => {
+        const utxo = fixture.utxos.find(u => u.txid === inp.txid && u.vout === inp.vout);
+        const val = utxo ? utxo.value_sats : inp.value_sats;
+        return `<tr class="hover:bg-surface-lighter/30 transition-colors duration-100">
+          <td class="px-6 py-3 text-slate-400">${idx}</td>
+          <td class="px-6 py-3 font-mono text-xs text-slate-300" title="${inp.txid}">${truncateTxid(inp.txid)}</td>
+          <td class="px-6 py-3">${inp.vout}</td>
+          <td class="px-6 py-3">${scriptBadge(inp.script_type)}</td>
+          <td class="px-6 py-3 text-right font-mono">${formatNumber(val)}</td>
+          <td class="px-6 py-3 text-right font-mono text-slate-400">${satsToBtc(val)}</td>
+          <td class="px-6 py-3 text-right font-mono text-slate-500 text-xs">${satsToUsd(val)}</td>
+        </tr>`;
+      }).join('');
+
+      // --- Outputs Table ---
+      document.getElementById('outputCount').textContent = report.outputs.length + ' output(s)';
+      document.getElementById('outputsTable').innerHTML = report.outputs.map(out => {
+        return `<tr class="hover:bg-surface-lighter/30 transition-colors duration-100">
+          <td class="px-6 py-3 text-slate-400">${out.n}</td>
+          <td class="px-6 py-3">${scriptBadge(out.script_type)}</td>
+          <td class="px-6 py-3 font-mono text-xs text-slate-300 max-w-[200px] truncate" title="${out.script_pubkey_hex}">${out.script_pubkey_hex.slice(0, 24)}...</td>
+          <td class="px-6 py-3 text-right font-mono">${formatNumber(out.value_sats)}</td>
+          <td class="px-6 py-3 text-right font-mono text-slate-400">${satsToBtc(out.value_sats)}</td>
+          <td class="px-6 py-3 text-right font-mono text-slate-500 text-xs">${satsToUsd(out.value_sats)}</td>
+          <td class="px-6 py-3">
+            ${out.is_change
+              ? '<span class="px-2 py-0.5 rounded text-xs font-medium bg-bitcoin/10 text-bitcoin border border-bitcoin/30">CHANGE</span>'
+              : '<span class="text-xs text-slate-500">Payment</span>'}
+          </td>
+        </tr>`;
+      }).join('');
+
+      // --- PSBT ---
+      document.getElementById('psbtOutput').textContent = report.psbt_base64;
+
+      // --- Raw JSON ---
+      document.getElementById('rawJson').textContent = JSON.stringify(report, null, 2);
+    }
+  </script>
+</body>
+</html>
