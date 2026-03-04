@@ -74,11 +74,7 @@
   <header class="sticky top-0 z-50 bg-surface/90 backdrop-blur-md border-b border-slate-700/50">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-lg bg-bitcoin/10 flex items-center justify-center">
-          <svg class="w-6 h-6 text-bitcoin" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1.5 15.5h-1v1h-1v-1h-1v1h-1v-1H8v-1h1v-7H8v-1h1.5v-1h1v1h1v-1h1v1c1.38 0 2.5.62 2.5 2 0 .77-.38 1.4-1 1.73.88.37 1.5 1.13 1.5 2.27 0 1.38-1.12 2.5-2.5 2.5zm-.5-7h-2v2h2c.55 0 1-.45 1-1s-.45-1-1-1zm.5 3.5h-2.5v2H13.5c.55 0 1-.45 1-1s-.45-1-1-1z"/>
-          </svg>
-        </div>
+        <img src="logo.webp" alt="Coin Smith Logo" class="w-10 h-10 rounded-lg object-contain">
         <div>
           <h1 class="font-heading text-lg font-bold tracking-wider glow">COIN SMITH</h1>
           <p class="text-xs text-slate-400 tracking-wide">Bitcoin PSBT Transaction Builder</p>
@@ -89,7 +85,7 @@
           <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1.5 15.5h-1v1h-1v-1h-1v1h-1v-1H8v-1h1v-7H8v-1h1.5v-1h1v1h1v-1h1v1c1.38 0 2.5.62 2.5 2 0 .77-.38 1.4-1 1.73.88.37 1.5 1.13 1.5 2.27 0 1.38-1.12 2.5-2.5 2.5zm-.5-7h-2v2h2c.55 0 1-.45 1-1s-.45-1-1-1zm.5 3.5h-2.5v2H13.5c.55 0 1-.45 1-1s-.45-1-1-1z"/></svg>
           <span id="btcPriceText"></span>
         </span>
-        <span id="statusBadge" class="hidden items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium"></span>
+        <span id="statusBadge" class="hidden"></span>
       </div>
     </div>
   </header>
@@ -383,17 +379,8 @@
       return `<span class="inline-flex px-2 py-0.5 rounded text-xs font-medium ${c.bg} ${c.text} border ${c.border}">${type}</span>`;
     }
 
-    function showStatus(text, type) {
-      const badge = document.getElementById('statusBadge');
-      badge.className = 'flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium';
-      if (type === 'success') {
-        badge.classList.add('bg-accent/10', 'text-accent', 'border', 'border-accent/30');
-      } else if (type === 'error') {
-        badge.classList.add('bg-danger/10', 'text-danger', 'border', 'border-danger/30');
-      } else {
-        badge.classList.add('bg-slate-700/50', 'text-slate-300');
-      }
-      badge.textContent = text;
+    function showStatus() {
+      // Status badge removed from UI
     }
 
     // Load sample

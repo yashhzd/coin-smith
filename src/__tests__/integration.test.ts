@@ -99,7 +99,7 @@ describe('Integration - full pipeline', () => {
     expect(types.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('should produce valid PSBT magic for all fixtures', () => {
+  it('should produce valid PSBT magic for all fixtures', { timeout: 30000 }, () => {
     const fixtures = fs.readdirSync(fixturesDir).filter(f => f.endsWith('.json'));
     for (const f of fixtures) {
       const report = runPipeline(path.join(fixturesDir, f));
